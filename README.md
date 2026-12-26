@@ -90,6 +90,7 @@ With Doubao configured, automatic playback sends the filtered reply text to Volc
 
 PI WEB v5 has no composer button slot. The plugin inserts the button into `prompt-editor` and invokes the registered **Toggle auto read aloud** action, also available in the Actions palette.
 The Pi extension publishes the final reply on `pi-read-aloud:reply`. The server subscribes through `pi-session-events` and sends only the entry ID, job ID and chunk count over the browser channel.
+A browser plugin can also dispatch a `window` CustomEvent `pi-read-aloud:speak` with `detail: { id?, text }` to read a specific text (such as a language-tutor correction) through the same player and composer pause/stop controls, independent of auto-read.
 
 After changing the web plugin, restart `pi-web-sessiond` and reload the browser. Ordinary CLI extension changes still use `/reload`.
 

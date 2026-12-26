@@ -6,20 +6,22 @@ import { pathToFileURL } from 'node:url';
 const root = process.env.READ_ALOUD_PACKAGE ?? new URL('..', import.meta.url).pathname;
 const { createPlugin } = await import(pathToFileURL(join(root, 'web/browser.mjs')).href);
 
-function activate() {
-  let onSession;
-  let onAbort;
+function activate(runtimePluginId = 'test-read-aloud') {
+  let onSession, onAbort;
+  const lifetime = new AbortController();
   let snapshot = { selectedMachine: { id: 'local' }, selectedWorkspace: { id: 'w', projectId: 'p' }, selectedSession: { id: 'first' } };
   const plugin = createPlugin().activate({
     svg: strings => strings.join(''),
-    lifetimeSignal: { addEventListener: (_name, handler) => { onAbort = handler; } },
+    runtimePluginId,
+    lifetimeSignal: lifetime.signal,
     selection: { getSnapshot: () => snapshot, subscribe: handler => { onSession = handler; return () => {}; } },
   });
   return {
     action: plugin.contributions.messageActions[0],
     toggle: plugin.contributions.actions?.[0],
+    reviewAction: plugin.contributions.actions?.find(a => a.id === 'read-review'),
     selectSession: id => onSession(snapshot = { ...snapshot, selectedSession: { id } }),
-    dispose: () => onAbort(),
+    dispose: () => { lifetime.abort(); onAbort?.(); },
   };
 }
 
@@ -284,4 +286,87 @@ test('closes the owning message actions menu on success but leaves it open on er
     globalThis.AudioContext = oldAudio;
     globalThis.fetch = oldFetch;
   }
+});
+
+test('pi-read-aloud:speak window events play via the bound read-review action and clean up on dispose', async t => {
+  const oldWindow = globalThis.window;
+  const oldDocument = globalThis.document;
+  const oldAudio = globalThis.AudioContext;
+  const oldFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.window = oldWindow;
+    globalThis.document = oldDocument;
+    globalThis.AudioContext = oldAudio;
+    globalThis.fetch = oldFetch;
+  });
+
+  const listeners = new Map();
+  const ran = [];
+  const requests = [];
+  const scheduled = [];
+  const pcm = new Uint8Array([0, 0, 1, 0]);
+  globalThis.window = {
+    addEventListener(type, handler, options) {
+      const set = listeners.get(type) ?? new Set();
+      listeners.set(type, set);
+      set.add(handler);
+      options?.signal?.addEventListener('abort', () => set.delete(handler), { once: true });
+    },
+    emit(detail) {
+      for (const handler of [...(listeners.get('pi-read-aloud:speak') ?? [])]) handler({ detail });
+    },
+  };
+  globalThis.document = {
+    addEventListener() {},
+    querySelector(selector) {
+      return selector === 'pi-web-app' ? app : null;
+    },
+  };
+  const app = {
+    getDefaultActions: () => [{ id: 'test-read-aloud:read-review', run: () => handle.reviewAction.run({ backend }) }],
+    runAction(action) { ran.push(action.id); return Promise.resolve(action.run()); },
+  };
+  globalThis.fetch = async () => new Response(pcm);
+  globalThis.AudioContext = class {
+    currentTime = 0;
+    destination = {};
+    async resume() {}
+    async suspend() {}
+    async close() {}
+    createBuffer(_channels, length, sampleRate) {
+      return { duration: length / sampleRate, getChannelData: () => new Float32Array(length) };
+    }
+    createBufferSource() {
+      const source = { buffer: null, connect() {}, start() { scheduled.push(source.buffer); }, stop() {}, addEventListener() {} };
+      return source;
+    }
+  };
+  const peer = {
+    request: async (operation, input) => { requests.push([operation, input]); return { id: `job-${requests.length}`, count: 1 }; },
+    resourceUrl: () => 'http://example.test/audio',
+  };
+  const backend = { forScope: scope => { assert.deepEqual(scope, { kind: 'machine' }); return peer; } };
+  const handle = activate();
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  globalThis.window.emit({ text: '   ' });
+  globalThis.window.emit(null);
+  await flush();
+  assert.deepEqual(ran, []);
+
+  globalThis.window.emit({ id: 'card-1', text: 'Let us buy an apple.' });
+  await flush();
+  assert.deepEqual(ran, ['test-read-aloud:read-review']);
+  assert.deepEqual(requests, [['speech.start', { text: 'Let us buy an apple.' }]]);
+  assert.equal(scheduled.length, 1);
+
+  globalThis.window.emit({ id: 'card-2', text: 'I went to school yesterday.' });
+  await flush();
+  assert.deepEqual(requests.at(-1), ['speech.start', { text: 'I went to school yesterday.' }]);
+  assert.equal(scheduled.length, 2);
+
+  handle.dispose();
+  globalThis.window.emit({ id: 'card-3', text: 'Should not play after dispose.' });
+  await flush();
+  assert.equal(requests.length, 2);
 });

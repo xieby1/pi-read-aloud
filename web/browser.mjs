@@ -269,6 +269,17 @@ export function createPlugin() {
         if (openMenu?.isConnected) renderMenu(openMenu, reader);
       };
       reader.changed();
+      // External card UIs (e.g. pi-language-tutor cards) ask to speak exact English text.
+      // A bound action supplies the fresh machine backend; BrowserReader reuses playback/stop.
+      const reviewQueue = [];
+      globalThis.window?.addEventListener('pi-read-aloud:speak', event => {
+        const text = event?.detail?.text;
+        if (typeof text !== 'string' || !text.trim()) return;
+        reviewQueue.push({ id: String(event.detail.id ?? text), text });
+        const app = globalThis.document?.querySelector?.('pi-web-app');
+        const action = app?.getDefaultActions?.().find(item => item.id === `${runtimePluginId}:read-review`);
+        if (app?.runAction && action) app.runAction(action);
+      }, { signal: lifetimeSignal });
       let autoBackend, subscription, selected;
       function follow(snapshot) {
         const { selectedSession: session, selectedWorkspace: workspace, selectedMachine } = snapshot;
@@ -306,6 +317,15 @@ export function createPlugin() {
               } else autoBackend = undefined;
               controls.showEnabled?.(!!autoBackend);
               updateSubscription(selection.getSnapshot());
+            },
+          }, {
+            id: 'read-review', title: 'Read language tutor correction',
+            async run({ backend }) {
+              const request = reviewQueue.shift();
+              if (!request || !backend || lifetimeSignal.aborted) return;
+              const peer = backend.forScope({ kind: 'machine' });
+              const job = await peer.request('speech.start', { text: request.text });
+              await reader.start(request.id, peer, job, lifetimeSignal);
             },
           }],
           messageActions: [{
