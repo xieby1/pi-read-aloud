@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 
 const MODEL_ID = 'kokoro-multi-lang-v1_1';
 const URL = `https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${MODEL_ID}.tar.bz2`;
-const SHA256_HEX = 'b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed';
+const SHA256_HEX = '6875844c082121da6e448dcb1e7f22f579042589e48611907a7d4913e88bed62';
 const REQUIRED_FILES = [
   'model.onnx', 'voices.bin', 'tokens.txt',
   'lexicon-us-en.txt', 'lexicon-zh.txt',

@@ -3,7 +3,7 @@ let
   modelId = "kokoro-multi-lang-v1_1";
   archive = pkgs.fetchurl {
     url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${modelId}.tar.bz2";
-    hash = "sha256-t44axCuFLoOczqr76I9mgGv1hgmS0de5o/KtEZhCeu0=";
+    hash = "sha256-aHWETAghIdpuRI3LHn8i9XkEJYnkhhGQen1JE+iL7WI=";
   };
 in pkgs.runCommand modelId {
   nativeBuildInputs = [ pkgs.gnutar pkgs.bzip2 ];
