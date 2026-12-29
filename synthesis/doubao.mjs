@@ -13,6 +13,7 @@ export class Doubao {
   async synthesize(text, { signal } = {}) {
     signal?.throwIfAborted();
     if (typeof text !== 'string' || !text.trim()) throw new Error('Speech text is empty');
+    if (!this.apiKey) throw new Error('Doubao TTS API key missing: set VOLCENGINE_TTS_API_KEY or write it to ~/Gist/Vault/AI/volcengine/tts.txt');
     const response = await this.fetch(`${this.endpoint}/${encodeURIComponent(this.voice)}/streaming`, {
       method: 'POST',
       signal,

@@ -15,7 +15,7 @@ export default function (pi: ExtensionAPI) {
   let context: ExtensionContext | undefined;
   let version = 0;
   let disposed = false;
-  const backend = createSpeechBackend({ logPath: join(getAgentDir(), 'read-aloud.log') });
+  const backend = createSpeechBackend();
   const notify = (text: string, level: 'info' | 'error' = 'info') => {
     if (context?.hasUI) context.ui.notify(text, level);
   };

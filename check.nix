@@ -1,7 +1,6 @@
 { pkgs ? import <nixpkgs> {} }:
 let
   package = import ./package.nix { inherit pkgs; };
-  model = import ./synthesis/kokoro/model.nix { inherit pkgs; };
   # Self-contained PI WEB build used only to validate piWeb plugin discovery.
   piWebSrc = pkgs.fetchzip {
     url = "https://api.github.com/repos/jmfederico/pi-web/tarball/refs/tags/v1.202612.4";
@@ -29,7 +28,6 @@ in pkgs.runCommand "pi-read-aloud-check" {
   PI_ROOT = "${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo";
   PI_WEB_ROOT = "${piWeb}/lib/node_modules/pi-web";
   READ_ALOUD_PACKAGE = "${package}/lib/node_modules/pi-read-aloud";
-  READ_ALOUD_MODEL = model;
   READ_ALOUD_MPV = pkgs.writeShellScript "mpv-null" ''
     exec ${pkgs.mpv-unwrapped}/bin/mpv --ao=null "$@"
   '';
@@ -47,7 +45,6 @@ in pkgs.runCommand "pi-read-aloud-check" {
     cat $report
   }
   tests=${./.}
-  check_silent backend $tests/synthesis/kokoro/test.mjs
   node --test $tests/cli/player.test.mjs > $out/player.log 2>&1 || { cat $out/player.log; exit 1; }
   cat $out/player.log
   node --test $tests/text.test.mjs $tests/cli/reader.test.mjs > $out/controls.log 2>&1 || { cat $out/controls.log; exit 1; }

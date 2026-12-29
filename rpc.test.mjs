@@ -1,27 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, symlink, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { children, players, until } from './process-probe.mjs';
+import { startTtsStub } from './tts-stub.mjs';
 
-const { PI_ROOT, READ_ALOUD_PACKAGE: root, READ_ALOUD_MODEL: model } = process.env;
-assert(PI_ROOT && root && model, 'Run through check.nix');
+const { PI_ROOT, READ_ALOUD_PACKAGE: root } = process.env;
+assert(PI_ROOT && root, 'Run through check.nix');
 const { RpcClient } = await import(pathToFileURL(join(PI_ROOT, 'dist/modes/rpc/rpc-client.js')));
 
 test('actual Pi RPC commands, session replacement and stdin shutdown reap speech processes', { timeout: 60000 }, async t => {
   const home = await mkdtemp(join(tmpdir(), 'read-aloud-rpc-'));
   const agent = join(home, '.pi/agent');
   await mkdir(agent, { recursive: true });
-  await mkdir(join(home, '.pi/models/tts'), { recursive: true });
-  await symlink(model, join(home, '.pi/models/tts/kokoro-multi-lang-v1_1'));
+  const stub = await startTtsStub();
   const client = new RpcClient({
     cliPath: join(PI_ROOT, 'dist/cli.js'), cwd: home,
-    env: { HOME: home, PI_CODING_AGENT_DIR: agent },
+    env: { HOME: home, PI_CODING_AGENT_DIR: agent, VOLCENGINE_TTS_API_KEY: 'test-key', VOLCENGINE_TTS_ENDPOINT: stub.url },
     args: ['--offline', '--no-session', '--no-extensions', '--no-skills', '--no-prompt-templates', '-e', root],
   });
   t.after(async () => {
+    await stub.close();
     if (client.process && client.process.exitCode === null && client.process.signalCode === null) await client.stop();
     await rm(home, { recursive: true, force: true });
   });
@@ -62,6 +63,5 @@ test('actual Pi RPC commands, session replacement and stdin shutdown reap speech
   const noModelsWarning = `Warning: No models available. Use /login to log into a provider via OAuth or API key. See:\n  ${PI_ROOT}/docs/providers.md\n  ${PI_ROOT}/docs/models.md\n`;
   assert.equal(client.getStderr().replace(noModelsWarning, ''), '');
   for (const line of Buffer.concat(stdout).toString('utf8').trim().split('\n')) JSON.parse(line);
-  assert((await stat(join(agent, 'read-aloud.log'))).isFile());
   assert(!events.some(event => event.type === 'agent_start'), 'Speech commands must not start an LLM run');
 });

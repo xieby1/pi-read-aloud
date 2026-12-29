@@ -82,3 +82,28 @@ test('aborts a stalled stream', { timeout: 10000 }, async t => {
   abort.abort();
   await assert.rejects(pending, { name: 'AbortError' });
 });
+
+test('rejects a missing API key before making a request', async () => {
+  const backend = new Doubao({ apiKey: '', voice: 'v', endpoint: 'http://127.0.0.1:1' });
+  await assert.rejects(backend.synthesize('你好'), /API key missing/);
+});
+
+test('createSpeechBackend applies env overrides and returns cached Doubao audio', async t => {
+  const { createSpeechBackend } = await import(pathToFileURL(join(root, 'synthesis/index.mjs')));
+  let calls = 0;
+  const endpoint = await serve(t, (req, res) => {
+    calls++;
+    assert.equal(req.url, '/tts/voice2/streaming');
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(JSON.stringify({ event: 'audio', audio: pcm([0, 16384]) }) + '\n' + JSON.stringify({ event: 'final' }) + '\n');
+  });
+  const backend = createSpeechBackend({
+    env: { VOLCENGINE_TTS_API_KEY: ' env-key ', VOLCENGINE_TTS_VOICE: 'voice2', VOLCENGINE_TTS_SPEED: '1.5', VOLCENGINE_TTS_ENDPOINT: endpoint },
+  });
+  const first = await backend.synthesize('缓存测试');
+  const second = await backend.synthesize('缓存测试');
+  assert.equal(calls, 1);
+  assert.equal(first.sampleRate, 24000);
+  assert.deepEqual([...second.samples], [0, 0.5]);
+  await backend.close();
+});

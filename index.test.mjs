@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { after, test } from 'node:test';
+import { mkdir, mkdtemp, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { children, players, until } from './process-probe.mjs';
+import { startTtsStub } from './tts-stub.mjs';
 
-const { PI_ROOT, READ_ALOUD_PACKAGE: root, READ_ALOUD_MODEL: model, READ_ALOUD_TEST_HOME: home } = process.env;
-assert(PI_ROOT && root && model && home && homedir() === home, 'Run in the disposable check.nix environment');
-await mkdir(join(home, '.pi/models/tts'), { recursive: true });
-await symlink(model, join(home, '.pi/models/tts/kokoro-multi-lang-v1_1'));
+const { PI_ROOT, READ_ALOUD_PACKAGE: root, READ_ALOUD_TEST_HOME: home } = process.env;
+assert(PI_ROOT && root && home && homedir() === home, 'Run in the disposable check.nix environment');
+const stub = await startTtsStub();
+process.env.VOLCENGINE_TTS_API_KEY = 'test-key';
+process.env.VOLCENGINE_TTS_ENDPOINT = stub.url;
+after(() => stub.close());
 const { discoverAndLoadExtensions } = await import(pathToFileURL(join(PI_ROOT, 'dist/core/extensions/loader.js')));
 const { createEventBus } = await import(pathToFileURL(join(PI_ROOT, 'dist/core/event-bus.js')));
 
@@ -102,7 +105,7 @@ test('session shutdown invalidates pending commands before they resume', async t
   await assert.rejects(stat(f.log), { code: 'ENOENT' });
 });
 
-test('real Pi controls drive isolated native synthesis and mpv then clean up on branch change and shutdown', { timeout: 60000 }, async t => {
+test('real Pi controls drive speech synthesis and mpv then clean up on branch change and shutdown', { timeout: 60000 }, async t => {
   const before = await children();
   const f = await load(t);
   const shortcut = f.extension.shortcuts.get('alt+r').handler;
@@ -130,8 +133,7 @@ test('real Pi controls drive isolated native synthesis and mpv then clean up on 
   await f.emit('session_shutdown');
   assert.deepEqual(await children(), before);
   assert.deepEqual(f.notices, []);
-  assert((await stat(f.log)).isFile());
-  assert(!(await readFile('/proc/self/maps', 'utf8')).includes('libsherpa-onnx'));
+  await assert.rejects(stat(f.log), { code: 'ENOENT' });
 });
 
 test('opt-in tutor shortcut reads language-tutor review corrections', { timeout: 60000 }, async t => {

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { Kokoro } from './kokoro/index.mjs';
 import { Doubao } from './doubao.mjs';
 import { CachedBackend } from './cache.mjs';
 
@@ -13,18 +12,13 @@ function readKeyFile() {
   try { return readFileSync(join(homedir(), DOUBAO_KEY_FILE), 'utf8').trim(); } catch { return ''; }
 }
 
-export function createSpeechBackend({ logPath = join(homedir(), '.pi/agent/read-aloud.log') } = {}) {
-  const doubaoKey = process.env.VOLCENGINE_TTS_API_KEY?.trim() || readKeyFile();
-  const speed = Number(process.env.VOLCENGINE_TTS_SPEED);
-  const backend = doubaoKey
-    ? new Doubao({
-        apiKey: doubaoKey,
-        voice: process.env.VOLCENGINE_TTS_VOICE || DOUBAO_VOICE,
-        speed: Number.isFinite(speed) && speed > 0 ? speed : DOUBAO_SPEED,
-      })
-    : new Kokoro({
-        modelDir: process.env.PI_READ_ALOUD_MODEL_DIR || join(homedir(), '.pi/models/tts/kokoro-multi-lang-v1_1'),
-        logPath,
-      });
-  return new CachedBackend(backend);
+export function createSpeechBackend({ env = process.env } = {}) {
+  const doubaoKey = env.VOLCENGINE_TTS_API_KEY?.trim() || readKeyFile();
+  const speed = Number(env.VOLCENGINE_TTS_SPEED);
+  return new CachedBackend(new Doubao({
+    apiKey: doubaoKey,
+    voice: env.VOLCENGINE_TTS_VOICE || DOUBAO_VOICE,
+    speed: Number.isFinite(speed) && speed > 0 ? speed : DOUBAO_SPEED,
+    endpoint: env.VOLCENGINE_TTS_ENDPOINT || undefined,
+  }));
 }

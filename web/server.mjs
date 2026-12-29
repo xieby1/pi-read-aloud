@@ -99,7 +99,7 @@ export function createPlugin({ backend = createSpeechBackend() } = {}) {
             if (job.next < job.chunks.length) remember(playing, id, job);
 
             const body = (async function* () {
-              // Kokoro accepts one synthesis at a time. A different tab must wait, not cancel it.
+              // Serialize requests from different tabs instead of overlapping them.
               const request = AbortSignal.any([signal, lifetime.signal]);
               const audio = ready.then(() => {
                 request.throwIfAborted();
